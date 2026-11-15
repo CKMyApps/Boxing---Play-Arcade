@@ -1,0 +1,162 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101e59"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><title>Boxing</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 15%,#284ab6,#101e59 60%,#0a1238);color:#ff777a;font:500 16px system-ui}main{width:min(100%,640px);padding:clamp(19px,5vw,36px);background:#101c53;border:1px solid #070d22;box-shadow:0 10px 0 #070d22,0 24px 70px #080e32;border-radius:22px;text-align:center}header img{width:76px;height:76px;border-radius:17px}h1{font-size:clamp(54px,12vw,96px);font-weight:1000;letter-spacing:-.08em;line-height:.95;margin:7px 0;text-shadow:3px 4px #070d22;color:#ff5e64}header p{margin:12px 0 25px}button,input,select{font:inherit;border:1px solid #080e27;border-radius:8px;padding:11px 14px;background:#1c337d;color:#ffa1a4}button{cursor:pointer;font-weight:800;min-height:44px;box-shadow:0 3px #080e27}button:hover,button:focus-visible{background:#294bac}button.primary{background:#ff636b;color:#101637}button:disabled{opacity:.45;cursor:default}.menu{display:grid;gap:9px;max-width:330px;margin:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.panel{background:#0d1745;border:1px solid #080e27;border-radius:12px;padding:12px}.stack{display:grid;gap:12px}.stack label{display:grid;gap:5px;text-align:left}.score{font-size:35px;display:block}.log{height:125px;overflow:auto;text-align:left;font:14px/1.6 monospace;color:#ffc0c3}.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:14px}h2{margin:0 0 12px}small{display:block;margin-top:14px}#status{min-height:24px;margin:12px 0}.name{overflow-wrap:anywhere}[hidden]{display:none!important}
+.donate{display:inline-grid;place-items:center;min-height:44px;padding:11px 14px;border:1px solid #080e27;border-radius:8px;background:#1c337d;color:#ffa1a4;font-weight:800;box-shadow:0 3px #080e27}.donate:hover,.donate:focus-visible{background:#294bac}</style>
+<main><header><img src="icon.png" alt=""><h1>Boxing</h1><p>Arcade Olympic game for 1-2 players</p></header><section id="screen"></section></main>
+<script>
+const screen = document.querySelector('#screen');
+const punches = ['Full Swing','Hook','Uppercut','Jab'];
+const damage = [15,7,4,3];
+const keys = {save:'boxing-match-v1',stats:'boxing-stats-v1',sound:'boxing-sound-v1'};
+let game, audio;
+const menuMusic = new Audio('menu-chip.wav');
+menuMusic.loop = true;
+menuMusic.volume = 0.45;
+const musicKey = 'boxing-music-v1';
+function syncMusic() {
+  if (get(musicKey, true) && screen.querySelector('.menu, [data-act="music"]')) {
+    menuMusic.play().catch(() => {});
+  } else {
+    menuMusic.pause();
+  }
+}
+function get(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+function put(key, value) {
+  try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
+}
+function render(html) { screen.innerHTML = html; syncMusic(); }
+function esc(text) {
+  const span = document.createElement('span');
+  span.textContent = text;
+  return span.innerHTML;
+}
+function menu() {
+  render('<div class="menu"><button class="primary" data-act="new">New Game</button><button data-act="load">Load Game</button><button data-act="online">Play Online</button><button data-act="stats">Statistics</button><button data-act="help">How to Play</button><button data-act="settings">Settings</button></div>');
+}
+function page(title, body) {
+  render('<h2>'+title+'</h2>'+body+'<div class="actions"><button data-act="menu">Main Menu</button></div>');
+}
+function choices() { return punches.map((p,i)=>'<option value="'+i+'">'+p+'</option>').join(''); }
+function setup() {
+  render('<h2>New Game</h2><form class="stack" id="setup"><label>Players<select name="mode"><option value="1">1 Player vs CPU</option><option value="2">2 Players · Local</option></select></label><div class="grid">'+[0,1].map(i=>'<div class="panel stack" id="fighter'+i+'"><label>Boxer '+(i+1)+'<input name="name'+i+'" maxlength="22" placeholder="Player '+(i+1)+'"></label><label>Best punch<select name="best'+i+'">'+choices()+'</select></label><label>Weak against<select name="weak'+i+'">'+choices()+'</select></label></div>').join('')+'</div><button class="primary">Start Match</button><button type="button" data-act="menu">Main Menu</button></form>');
+  const form = screen.querySelector('form');
+  const toggle = ()=>screen.querySelector('#fighter1').hidden = form.elements.mode.value === '1';
+  form.elements.mode.onchange = toggle;
+  toggle();
+  form.onsubmit = event => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const solo = data.get('mode') === '1';
+    const fighters = [0,1].map(i=>({
+      name: data.get('name'+i).trim() || 'Player '+(i+1),
+      best: Number(data.get('best'+i)), weak: Number(data.get('weak'+i))
+    }));
+    if(solo) {
+      const best = random(4);
+      fighters[1] = {name:'CPU',best,weak:(best+1+random(3))%4};
+    }
+    game = {solo,fighters,round:1,phase:0,turn:0,points:[0,0],rounds:[0,0],log:['Round 1 begins.'],winner:null,ko:false};
+    update();
+  };
+}
+function random(n) { return Math.floor(Math.random()*n); }
+function update() { put(keys.save,game); showMatch(); }
+function finish(winner,ko) {
+  game.winner=winner;
+  game.ko=ko;
+  const stats=get(keys.stats,{matches:0,ko:0,wins:0,local:0});
+  stats.matches++;
+  if(ko) stats.ko++;
+  if(!game.solo) stats.local++;
+  if(game.solo && winner===0) stats.wins++;
+  put(keys.stats,stats);
+}
+function attack(punch) {
+  if(game.winner!==null) return;
+  const index=game.turn, rival=1-index;
+  const boxer=game.fighters[index], opponent=game.fighters[rival];
+  const hit=punch===opponent.weak || random(100)<[30,50,50,63][punch];
+  if(punch===boxer.best) game.points[index]+=2;
+  game.log.push(boxer.name+' · '+punches[punch]+(hit?' connects!':' is blocked.'));
+  if(hit && punch===0 && game.points[index]>35) {
+    finish(index,true);
+    return;
+  }
+  if(hit) game.points[index]+=damage[punch];
+  game.phase++;
+  game.turn=rival;
+  if(game.phase===7) {
+    const winner=game.points[0]===game.points[1]?game.round%2: Number(game.points[1]>game.points[0]);
+    game.rounds[winner]++;
+    game.log.push(game.fighters[winner].name+' wins round '+game.round+'.');
+    if(game.rounds[winner]===2) {
+      finish(winner,false);
+    } else {
+      game.round++;
+      game.phase=0;
+      game.points=[0,0];
+      game.turn=(game.round-1)%2;
+      game.log.push('Round '+game.round+' begins.');
+    }
+  }
+}
+function sound() {
+  if(!get(keys.sound,true)) return;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    const tone=audio.createOscillator(), gain=audio.createGain();
+    tone.frequency.value=game.winner===null?156:440;
+    gain.gain.value=.055;
+    tone.connect(gain).connect(audio.destination);
+    gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.17);
+    tone.start();tone.stop(audio.currentTime+.18);
+  } catch {}
+}
+function play(punch) {
+  if(!game || game.winner!==null) return;
+  attack(punch);
+  while(game.solo && game.turn===1 && game.winner===null) attack(random(4));
+  sound();
+  update();
+}
+function showMatch() {
+  const ended=game.winner!==null;
+  const status=ended?game.fighters[game.winner].name+(game.ko?' wins by KO!':' wins the match!'):game.fighters[game.turn].name+' to punch';
+  render('<h2>Round '+game.round+' / 3</h2><div class="grid">'+game.fighters.map((f,i)=>'<div class="panel"><b class="name">'+esc(f.name)+'</b><strong class="score">'+game.rounds[i]+'</strong>Rounds won · '+game.points[i]+' pts</div>').join('')+'</div><p id="status" role="status">'+esc(status)+'</p><div class="panel log" role="log">'+game.log.map(line=>'<div>'+esc(line)+'</div>').join('')+'</div><div class="actions">'+(ended?'<button class="primary" data-act="new">New Game</button>':punches.map((p,i)=>'<button data-punch="'+i+'">'+(i+1)+' · '+p+'</button>').join(''))+'</div><div class="actions"><button data-act="menu">Main Menu</button></div>');
+  const log=screen.querySelector('.log');
+  log.scrollTop=log.scrollHeight;
+}
+screen.onclick=event=>{
+  const button=event.target.closest('button');
+  if(!button) return;
+  if(button.dataset.punch!==undefined) return play(Number(button.dataset.punch));
+  switch(button.dataset.act) {
+    case 'menu': menu(); break;
+    case 'new': setup(); break;
+    case 'load':
+      game=get(keys.save,null);
+      if(game) showMatch();
+      else page('Load Game','<p>No saved match yet.</p>');
+      break;
+    case 'online': page('Play Online','<p>Online matchmaking is unavailable in this version.</p><button data-act="new">Start a Local Match</button>'); break;
+    case 'stats': {
+      const s=get(keys.stats,{matches:0,ko:0,wins:0,local:0});
+      page('Statistics','<div class="grid">'+[[s.matches,'Matches'],[s.ko,'Knockouts'],[s.wins,'Wins vs CPU'],[s.local,'Local matches']].map(([n,label])=>'<div class="panel"><strong class="score">'+n+'</strong>'+label+'</div>').join('')+'</div>');
+      break;
+    }
+    case 'help': page('How to Play','<p>Win two rounds or score a knockout. Each round has seven attacks. The boxer with more points wins the round.</p><p>Tap a punch or press <b>1–4</b>. Your best punch earns two bonus points. A full swing that lands when you already have more than 35 points can end the match.</p><p>In local two-player mode, pass the device on each turn. Your match saves automatically in this browser.</p>'); break;
+    case 'music': put(musicKey, !get(musicKey, true)); screen.querySelector('[data-act="settings-music-label"]').textContent = get(musicKey, true) ? 'On' : 'Off'; button.setAttribute('aria-pressed', get(musicKey, true)); syncMusic(); break;
+    case 'settings': page('Settings','<button data-act="sound" aria-pressed="'+get(keys.sound,true)+'">Sound · '+(get(keys.sound,true)?'On':'Off')+'</button> <button data-act="music" aria-pressed="'+get(musicKey,true)+'">Music · <span data-act="settings-music-label">'+(get(musicKey,true)?'On':'Off')+'</span></button><div class="actions"><a class="donate" href="https://www.paypal.com/donate/?hosted_button_id=UR3QDVNHJ22GA" target="_blank" rel="noopener noreferrer">Donate</a></div><section aria-labelledby="credits-title"><h3 id="credits-title">Credits</h3><p>Boxing · CK My Apps</p><p>Inspired by Jesse Lynch’s <i>Boxing</i> from <i>BASIC Computer Games</i>.</p></section>'); break;
+    case 'sound': put(keys.sound,!get(keys.sound,true)); button.textContent='Sound · '+(get(keys.sound,true)?'On':'Off');button.setAttribute('aria-pressed',get(keys.sound,true)); break;
+  }
+};
+window.addEventListener('keydown',event=>{
+  if(event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-4]$/.test(event.key)) return;
+  const button=screen.querySelector('[data-punch="'+(Number(event.key)-1)+'"]');
+  if(button) button.click();
+});
+menu();
+</script></html>
