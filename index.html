@@ -1,4 +1,52 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101e59"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><title>Boxing</title>
+<!doctype html><html lang="en"><meta charset="utf-8">
+<script>
+/* CK My Apps — one optional prompt per page launch. */
+(() => {
+  const navigation = performance.getEntriesByType?.('navigation')[0]?.type;
+  if (navigation === 'reload' || navigation === 'back_forward') return;
+  const host = document.createElement('div');
+  const root = host.attachShadow({mode:'open'});
+  const modal = document.createElement('dialog');
+  if (!modal.showModal) return;
+  root.append(modal);
+  const guard = event => {
+    if (modal.open) event.stopImmediatePropagation();
+  };
+  const keys = ['keydown','keyup','keypress'];
+  document.addEventListener('DOMContentLoaded', () => {
+    const lang = (document.documentElement.lang || navigator.language).slice(0,2);
+    const [title, copy, donate, skip] = ({
+      el: ['Στήριξε την CK My Apps','Αν θέλεις, μπορείς να στηρίξεις τη δημιουργία νέων εφαρμογών με μια προαιρετική δωρεά.','Δωρεά μέσω PayPal ↗','Παράλειψη'],
+      zh: ['支持 CK My Apps','你可以自愿捐款，支持我们开发更多应用。','通过 PayPal 捐款 ↗','跳过'],
+      ru: ['Поддержите CK My Apps','Вы можете поддержать разработку новых приложений добровольным пожертвованием.','Поддержать через PayPal ↗','Пропустить']
+    })[lang] || ['Support CK My Apps','A voluntary donation helps me build more apps and games. You can skip this and continue for free.','Donate via PayPal ↗','Skip'];
+    modal.setAttribute('aria-labelledby','ck-title');
+    modal.setAttribute('aria-describedby','ck-copy');
+    modal.innerHTML = `<style>
+      dialog{box-sizing:border-box;width:min(360px,92vw);max-height:90vh;max-height:90dvh;overflow:auto;padding:clamp(16px,5vw,26px);border:1px solid #425472;border-radius:20px;background:#101b30;color:#fff;text-align:center;font:16px/1.45 system-ui,sans-serif;box-shadow:0 18px 70px #0006}
+      dialog::backdrop{background:#040915bb;backdrop-filter:blur(5px)}
+      h2{font-size:21px;line-height:1.25;margin:0}p{margin:12px 0 20px;color:#d2dceb}
+      a,button{box-sizing:border-box;display:block;width:100%;text-decoration:none;cursor:pointer;font:600 16px/1.4 system-ui,sans-serif;padding:12px 6px;border:0;border-radius:12px;color:#102048;background:#ffd15b}
+      button{margin-top:10px;background:#253753;color:white}
+      :focus-visible{outline:2px solid #80ccff;outline-offset:3px}
+    </style><h2 id="ck-title">${title}</h2><p id="ck-copy">${copy}</p>
+    <a href="https://www.paypal.com/donate/?hosted_button_id=UR3QDVNHJ22GA" target="_blank" rel="noopener noreferrer">${donate}</a>
+    <button type="button" autofocus>${skip}</button>`;
+    modal.addEventListener('click', event => {
+      event.stopPropagation();
+      if (event.target.closest('a,button')) modal.close();
+    });
+    modal.onclose = () => {
+      keys.forEach(key => window.removeEventListener(key,guard,true));
+      host.remove();
+    };
+    document.body.append(host);
+    modal.showModal();
+    keys.forEach(key => window.addEventListener(key,guard,true));
+  }, {once:true});
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101e59"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><title>Boxing</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 15%,#284ab6,#101e59 60%,#0a1238);color:#ff777a;font:500 16px system-ui}main{width:min(100%,640px);padding:clamp(19px,5vw,36px);background:#101c53;border:1px solid #070d22;box-shadow:0 10px 0 #070d22,0 24px 70px #080e32;border-radius:22px;text-align:center}header img{width:76px;height:76px;border-radius:17px}h1{font-size:clamp(54px,12vw,96px);font-weight:1000;letter-spacing:-.08em;line-height:.95;margin:7px 0;text-shadow:3px 4px #070d22;color:#ff5e64}header p{margin:12px 0 25px}button,input,select{font:inherit;border:1px solid #080e27;border-radius:8px;padding:11px 14px;background:#1c337d;color:#ffa1a4}button{cursor:pointer;font-weight:800;min-height:44px;box-shadow:0 3px #080e27}button:hover,button:focus-visible{background:#294bac}button.primary{background:#ff636b;color:#101637}button:disabled{opacity:.45;cursor:default}.menu{display:grid;gap:9px;max-width:330px;margin:auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.panel{background:#0d1745;border:1px solid #080e27;border-radius:12px;padding:12px}.stack{display:grid;gap:12px}.stack label{display:grid;gap:5px;text-align:left}.score{font-size:35px;display:block}.log{height:125px;overflow:auto;text-align:left;font:14px/1.6 monospace;color:#ffc0c3}.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:14px}h2{margin:0 0 12px}small{display:block;margin-top:14px}#status{min-height:24px;margin:12px 0}.name{overflow-wrap:anywhere}[hidden]{display:none!important}
 .donate{display:inline-grid;place-items:center;min-height:44px;padding:11px 14px;border:1px solid #080e27;border-radius:8px;background:#1c337d;color:#ffa1a4;font-weight:800;box-shadow:0 3px #080e27}.donate:hover,.donate:focus-visible{background:#294bac}</style>
